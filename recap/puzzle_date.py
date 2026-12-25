@@ -98,6 +98,7 @@ def date_posts(
     recap_day_zeros = {game_key(k.game): k.day_zero for k in from_recap}
 
     dated = []
+    sources: Counter[str] = Counter()
     for post in posts:
         key, number = post.result.key, post.result.number
         if day_zeros[key]:
@@ -107,6 +108,7 @@ def date_posts(
         by_number = _from_ordinal(day_zero + number) if day_zero is not None else None
 
         when = _find(previews.get(post.message_id, ()), post)
+        source = "preview" if when else "known number"
         if when and by_number and when != by_number:
             log.warning(
                 "Message %d: the preview date and the puzzle number disagree; using the preview",
@@ -114,6 +116,7 @@ def date_posts(
             )
         when = when or by_number
         if not when:
+            source = "share page"
             near = posted_at(post.message_id).date()
             when = _find(read_previews(fetch_titles(post.result.url), near), post)
             if when:
@@ -121,7 +124,10 @@ def date_posts(
         if not when:
             log.warning("Message %d: no puzzle date found, so a result was skipped", post.message_id)
             continue
+        sources[source] += 1
         dated.append(replace(post, puzzle_date=when))
+    if sources:
+        log.info("Puzzle dates found by: %s", ", ".join(f"{s} {n}" for s, n in sources.most_common()))
     return dated
 
 

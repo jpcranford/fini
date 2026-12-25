@@ -8,6 +8,7 @@ from recap.ranking import rank_games
 from recap.render import UnplayedGame, escape, heading, length, render, unescape
 
 D24 = date(2026, 12, 24)
+TOP = "## Gamefinity Stats for Thurs Dec 24\nHere are yesterday's games:\n"
 
 
 def recap(posts, streaks=None, names=NAMES, unplayed=()):
@@ -16,7 +17,7 @@ def recap(posts, streaks=None, names=NAMES, unplayed=()):
     return render(D24, games, streaks, names, unplayed)
 
 
-def test_matches_the_plans_example():
+def test_chosen_format():
     (m,) = recap(
         [
             post(ALEX, 412, row="🟩🟨🟩🟨🟥🟩🟩🟨", link="xxxxxxxxxxx"),
@@ -26,50 +27,45 @@ def test_matches_the_plans_example():
         {"uncommet": 5, "loomlarge": 1},
         unplayed=[UnplayedGame("🎨", "Dejahue")],
     )
-    assert m.content == (
-        "**Group Stats for Thurs Dec 24**\n"
-        "\n"
-        "🚀 **Uncommet #73** · 🔥 5-day group streak\n"
-        "🥇 <@101>: **412** 🟩🟨🟩🟨🟥🟩🟩🟨\n"
-        "🥈 <@102>: **243** 🟥🟨🟨🟨🟥🟥🟥🟨\n"
-        "▶ Play: <https://gamefinity.io/s/xxxxxxxxxxx>\n"
-        "\n"
-        "📏 **Loomlarge #73** · 🔥 1-day group streak\n"
-        "🥇 Sam: **1,715** 🟩🟩🟥🟩\n"
-        "▶ Play: <https://gamefinity.io/s/yyyyyyyyyyy>\n"
-        "\n"
-        "🎨 **Dejahue**\n"
-        "No one played this today."
+    assert m.content == TOP + (
+        "### 🚀  Uncommet #73\n"
+        "-# 🔥 5-day group streak · [Play](<https://gamefinity.io/s/xxxxxxxxxxx>)\n"
+        "🥇 🟩🟨🟩🟨🟥🟩🟩🟨 **412** <@101>\n"
+        "🥈 🟥🟨🟨🟨🟥🟥🟥🟨 **243** <@102>\n"
+        "### 📏  Loomlarge #73\n"
+        "-# 🔥 1-day group streak · [Play](<https://gamefinity.io/s/yyyyyyyyyyy>)\n"
+        "🥇 🟩🟩🟥🟩 **1,715** Sam\n"
+        "### 🎨  Dejahue\n"
+        "-# No one played this yesterday."
     )
     assert m.mention_ids == (ALEX, SAM)
 
 
 def test_weekday_names():
     monday = date(2026, 12, 21)
-    names = [heading(monday + timedelta(days=i)).split()[3] for i in range(7)]
+    names = [heading(monday + timedelta(days=i)).split()[4] for i in range(7)]
     assert names == ["Mon", "Tues", "Wed", "Thurs", "Fri", "Sat", "Sun"]
-    assert heading(date(2027, 1, 1), 2, 3) == "**Group Stats for Fri Jan 1 (2/3)**"
+    assert heading(date(2027, 1, 1), 2, 3) == "## Gamefinity Stats for Fri Jan 1 (2/3)"
 
 
-def test_ranks_below_third_are_not_a_discord_list():
-    posts = [post(1000 + i, score) for i, score in enumerate([9, 8, 7, 6, 6, 5])]
-    (m,) = recap(posts)
-    starts = [line.split(" ")[0] for line in m.content.split("\n")[3:9]]
-    assert starts == ["🥇", "🥈", "🥉", "4\\.", "4\\.", "6\\."]
+def test_place_markers():
+    scores = [20, 19, 18, 17, 17, 15, 14, 13, 12, 11, 10, 10, 8]
+    (m,) = recap([post(1000 + i, score) for i, score in enumerate(scores)])
+    places = [line.split(" ")[0] for line in m.content.split("\n")[4:]]
+    # The last three are escaped so that Discord doesn't renumber them as a list.
+    assert places == "🥇 🥈 🥉 4️⃣ 4️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟 11\\. 11\\. 13\\.".split()
 
 
 def test_rows_over_several_lines_missing_or_absurd():
     (m,) = recap([post(ALEX, 3, row="🟩🟥\n🟨🟨"), post(SAM, 2, row=""), post(KIT, 1, row="🟩" * 900)])
-    assert "<@101>: **3**\n🟩🟥\n🟨🟨\n🥈" in m.content
-    assert "<@102>: **2**\n🥉" in m.content
-    assert "<@103>: **1**\n▶" in m.content
+    assert m.content.split("\n")[4:] == ["🥇 **3** <@101>", "🟩🟥", "🟨🟨", "🥈 **2** <@102>", "🥉 **1** <@103>"]
 
 
 def test_only_unplayed_games_and_nothing_at_all():
     (m,) = recap([], unplayed=[UnplayedGame("🚀", "Uncommet"), UnplayedGame("🎨", "Dejahue")])
-    assert m.content == (
-        "**Group Stats for Thurs Dec 24**\n\n🎨 **Dejahue**\nNo one played this today."
-        "\n\n🚀 **Uncommet**\nNo one played this today."
+    assert m.content == TOP + (
+        "### 🎨  Dejahue\n-# No one played this yesterday.\n"
+        "### 🚀  Uncommet\n-# No one played this yesterday."
     )
     assert m.mention_ids == ()
     assert recap([]) == []
@@ -81,15 +77,17 @@ def test_split_between_games():
     assert len(messages) > 1
     for i, m in enumerate(messages, start=1):
         assert length(m.content) <= 2000
-        assert m.content.startswith(f"**Group Stats for Thurs Dec 24 ({i}/{len(messages)})**\n\n")
+        intro = "\nHere are yesterday's games:" if i == 1 else ""
+        assert m.content.startswith(f"## Gamefinity Stats for Thurs Dec 24 ({i}/{len(messages)}){intro}\n### ")
         assert "(continued)" not in m.content
-        assert m.content.count("group streak") == m.content.count("▶ Play")
+        # Every game keeps all four of its players in the same message.
+        assert m.content.count("group streak") * 4 == m.content.count("🟩" * 20)
     # One mention per player across the whole recap, and only that message may notify them.
     everything = "".join(m.content for m in messages)
     assert sorted(re.findall(r"<@(\d+)>", everything)) == ["101", "102", "103", "104"]
     for m in messages:
         assert re.findall(r"<@(\d+)>", m.content) == [str(i) for i in m.mention_ids]
-    assert sum(m.content.count("group streak") for m in messages) == 20
+    assert everything.count("group streak") == everything.count("[Play](<") == 20
 
 
 def test_one_game_too_long_for_a_message():
@@ -98,7 +96,7 @@ def test_one_game_too_long_for_a_message():
     assert len(messages) > 1 and all(length(m.content) <= 2000 for m in messages)
     everything = "\n".join(m.content for m in messages)
     assert everything.count("group streak") == 1
-    assert everything.count("**Uncommet #73** (continued)") == len(messages) - 1
+    assert everything.count("### 🚀  Uncommet #73 (continued)\n") == len(messages) - 1
     assert [i for m in messages for i in m.mention_ids] == [10**17 + i for i in range(80)]
 
 
@@ -124,16 +122,26 @@ def test_largest_possible_entries_still_fit():
 def test_hostile_nicknames_are_harmless(nickname, shown):
     posts = [post(ALEX, 1, game="A Game"), post(ALEX, 1, game="B Game")]
     (m,) = recap(posts, names={ALEX: nickname})
-    assert f"🥇 {shown}: **1**" in m.content
+    assert m.content.endswith(f"🥇 🟥🟨🟩 **1** {shown}")
     assert m.mention_ids == (ALEX,)
 
 
-def test_row_cannot_fake_a_heading():
-    (m,) = recap([post(ALEX, 1, row="**Group Stats for Fri Dec 25**\n@everyone")])
-    assert len(re.findall(r"^\*\*Group Stats", m.content, re.M)) == 1
+def test_row_cannot_fake_part_of_a_recap():
+    fake = "## Gamefinity Stats for Fri Dec 25\n### 🚀  Uncommet\n-# 🔥 99-day group streak\n@everyone"
+    (m,) = recap([post(ALEX, 1, row=fake)])
+    lines = m.content.split("\n")
+    for start in ("## ", "### ", "-# "):
+        assert len([line for line in lines if line.startswith(start)]) == 1
     assert "@everyone" not in m.content
 
 
-@pytest.mark.parametrize("name", ["Older Than You Think", "A*B_C|D", r"back\slash", "x@y", "[Q] <R>", "*️⃣ Star"])
+def test_keycap_emoji_in_a_row_are_left_alone():
+    (m,) = recap([post(ALEX, 1, row="#️⃣*️⃣1️⃣\n#️⃣*️⃣1️⃣")])
+    assert m.content.endswith("\n#️⃣*️⃣1️⃣\n#️⃣*️⃣1️⃣")
+
+
+@pytest.mark.parametrize(
+    "name", ["Older Than You Think", "A*B_C|D", r"back\slash", "x@y", "[Q] <R>", "*️⃣ Star", "# Hash", "- Dash"]
+)
 def test_escaped_game_names_can_be_read_back(name):
     assert unescape(escape(name)) == name

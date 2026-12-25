@@ -69,14 +69,14 @@ def test_full_preview(capsys):
     assert "for another day's puzzle: 1" in out
     assert "skipped, no date found: 1" in out
     assert out.split("-" * 60 + "\n")[1] == (
-        "**Group Stats for Thurs Dec 24**\n\n"
-        "🚀 **Uncommet #73** · 🔥 1-day group streak\n"
-        "🥇 @user103: **412** 🟥🟨🟩\n"
-        "🥈 @Al_ex: **243** 🟥🟨🟩\n"
-        "▶ Play: <https://gamefinity.io/s/bb>\n\n"
-        "🏞️ **Echomost #72** · 🔥 1-day group streak\n"
-        "🥇 Al\\_ex: **724** 🟥🟨🟩\n"
-        "▶ Play: <https://gamefinity.io/s/dd>\n"
+        "## Gamefinity Stats for Thurs Dec 24\nHere are yesterday's games:\n"
+        "### 🚀  Uncommet #73\n"
+        "-# 🔥 1-day group streak · [Play](<https://gamefinity.io/s/bb>)\n"
+        "🥇 🟥🟨🟩 **412** @user103\n"
+        "🥈 🟥🟨🟩 **243** @Al_ex\n"
+        "### 🏞️  Echomost #72\n"
+        "-# 🔥 1-day group streak · [Play](<https://gamefinity.io/s/dd>)\n"
+        "🥇 🟥🟨🟩 **724** Al\\_ex\n"
     )
 
 
@@ -99,7 +99,7 @@ def test_earlier_day(capsys):
 def test_empty_day(capsys):
     dry_run([], SHOW_RECAP_IN_LOG="true")
     out = capsys.readouterr().out
-    assert "No results for this day." in out and "Group Stats" not in out
+    assert "No results for this day." in out and "Gamefinity Stats" not in out
 
 
 def test_hint_when_the_message_content_intent_is_off(caplog):

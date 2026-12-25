@@ -17,9 +17,11 @@ MAX_ROW = 1000  # a longer "emoji row" is not a real one, and would not fit
 
 _WEEKDAYS = "Mon Tues Wed Thurs Fri Sat Sun".split()
 _MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
-_MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
+# One emoji wide, so that the emoji rows after them line up.
+_PLACES = dict(enumerate("🥇 🥈 🥉 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟".split(), start=1))
 
-NOT_PLAYED = "No one played this today."
+INTRO = "Here are yesterday's games:"
+NOT_PLAYED = "No one played this yesterday."
 
 
 @dataclass(frozen=True)
@@ -45,25 +47,31 @@ class _Piece:
 def heading(day: date, part: int = 1, total: int = 1) -> str:
     suffix = f" ({part}/{total})" if total > 1 else ""
     return (
-        f"**Group Stats for {_WEEKDAYS[day.weekday()]} "
-        f"{_MONTHS[day.month - 1]} {day.day}{suffix}**"
+        f"## Gamefinity Stats for {_WEEKDAYS[day.weekday()]} "
+        f"{_MONTHS[day.month - 1]} {day.day}{suffix}"
     )
 
 
 # Keycap emoji (*️⃣) contain a real asterisk, which must be left alone.
 _MARKDOWN = re.compile(r"[\\*_~`|\[\]<>](?!\ufe0f?\u20e3)")
+# These only mean something at the start of a line: "## heading", "-# small", "- list".
+_LINE_START = re.compile(r"^(\s*)([#-])(?!\ufe0f?\u20e3)", re.M)
 _BIDI = re.compile(r"[\u202a-\u202e\u2066-\u2069]")  # can reverse the rest of a line
 
 
 def escape(text: str) -> str:
-    """Make text from a player show as written, with no formatting, pings or links."""
+    """Make text from a player show as written, with no formatting, pings or links.
+
+    This also stops a pasted heading from being read back as part of a recap.
+    """
     text = _MARKDOWN.sub(r"\\\g<0>", _BIDI.sub("", text))
+    text = _LINE_START.sub(r"\1\\\2", text)
     return text.replace("@", "@\u200b").replace("://", ":\u200b//")
 
 
 def unescape(text: str) -> str:
     """Undo escape(), for reading a game name back out of a recap."""
-    return re.sub(r"\\([\\*_~`|\[\]<>])", r"\1", text.replace("\u200b", ""))
+    return re.sub(r"\\([\\*_~`|\[\]<>#-])", r"\1", text.replace("\u200b", ""))
 
 
 def length(text: str) -> int:
@@ -82,38 +90,39 @@ def render(
 
     `streaks` is keyed by game_key(); `names` maps Discord user IDs to nicknames.
     """
-    room = MESSAGE_LIMIT - length(heading(day, 99, 99)) - len("\n\n")
+    room = MESSAGE_LIMIT - length(f"{heading(day, 99, 99)}\n{INTRO}\n")
     mentioned: set[int] = set()
 
     blocks: list[_Piece] = []
     for game in games:
         blocks += _game_blocks(game, streaks[game.entries[0].post.result.key], names, mentioned, room)
     for game in sorted(unplayed, key=lambda g: g.game.casefold()):
-        blocks.append(_Piece(f"{game.icon} **{escape(game.game)}**\n{NOT_PLAYED}"))
+        blocks.append(_Piece(f"### {game.icon}  {escape(game.game)}\n-# {NOT_PLAYED}"))
 
-    parts = _pack(blocks, "\n\n", room)
-    return [
-        OutgoingMessage(f"{heading(day, i, len(parts))}\n\n{part.text}", part.mention_ids)
-        for i, part in enumerate(parts, start=1)
-    ]
+    # Discord leaves a gap above each heading, so no blank lines are needed.
+    parts = _pack(blocks, "\n", room)
+    messages = []
+    for i, part in enumerate(parts, start=1):
+        top = heading(day, i, len(parts))
+        if i == 1:
+            top += f"\n{INTRO}"
+        messages.append(OutgoingMessage(f"{top}\n{part.text}", part.mention_ids))
+    return messages
 
 
 def _game_blocks(
     game: GameRanking, streak: int, names: Mapping[int, str], mentioned: set[int], room: int
 ) -> list[_Piece]:
     """One game as one block, or several if it is too long for a single message."""
-    title = f"{game.icon} **{escape(game.game)} #{game.number}**"
-    pieces = [_entry(e, names, mentioned) for e in game.entries]
-    pieces.append(_Piece(f"▶ Play: <{game.link}>"))
-
-    # Without the streak, a "(continued)" line is not read back as a second game.
+    title = f"### {game.icon}  {escape(game.game)} #{game.number}"
+    first = f"{title}\n-# 🔥 {streak}-day group streak · [Play](<{game.link}>)"
+    # Without the streak, a "(continued)" title is not read back as a second game.
     more = f"{title} (continued)"
-    chunks = _pack(pieces, "\n", room - length(f"{title} · 🔥 {streak}-day group streak\n"))
+
+    entries = [_entry(e, names, mentioned) for e in game.entries]
+    chunks = _pack(entries, "\n", room - max(length(first), length(more)) - len("\n"))
     return [
-        _Piece(
-            f"{f'{title} · 🔥 {streak}-day group streak' if i == 0 else more}\n{chunk.text}",
-            chunk.mention_ids,
-        )
+        _Piece(f"{more if i else first}\n{chunk.text}", chunk.mention_ids)
         for i, chunk in enumerate(chunks)
     ]
 
@@ -126,14 +135,16 @@ def _entry(entry: Entry, names: Mapping[int, str], mentioned: set[int]) -> _Piec
         name, ids = f"<@{player}>", (player,)
         mentioned.add(player)
 
-    # "4\." shows as "4." but stops Discord treating it as a list, which it would
-    # renumber, turning a tie for 4th (4, 4, 6) into 4, 5, 6.
-    place = _MEDALS.get(entry.rank, f"{entry.rank}\\.")
-    line = f"{place} {name}: **{result.score:,}**"
+    # Past 10th, "11\." shows as "11." but stops Discord treating it as a list, which
+    # it would renumber, turning a tie (11, 11, 13) into 11, 12, 13.
+    place = _PLACES.get(entry.rank, f"{entry.rank}\\.")
+    score = f"**{result.score:,}** {name}"
     row = escape(result.row)
-    if row and length(row) <= MAX_ROW:
-        line += ("\n" if "\n" in row else " ") + row
-    return _Piece(line, ids)
+    if not row or length(row) > MAX_ROW:
+        return _Piece(f"{place} {score}", ids)
+    if "\n" in row:
+        return _Piece(f"{place} {score}\n{row}", ids)
+    return _Piece(f"{place} {row} {score}", ids)
 
 
 def _pack(pieces: Iterable[_Piece], separator: str, room: int) -> list[_Piece]:

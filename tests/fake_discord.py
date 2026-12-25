@@ -55,10 +55,12 @@ class FakeDiscord:
                          if not (m["author"]["id"] == str(BOT) and containing in m["content"])]  # fmt: skip
         assert len(self.messages) == before - 1, "expected to delete exactly one message"
 
+    def client(self) -> Discord:
+        return Discord("t", transport=httpx.MockTransport(self._answer), sleep=lambda s: None)
+
     def run(self, now: str, **env):
         self.now = et(now)
-        client = Discord("t", transport=httpx.MockTransport(self._answer), sleep=lambda s: None)
-        app.run(app.read_config(ENV | env, self.now), client, lambda url: [])
+        app.run(app.read_config(ENV | env, self.now), self.client(), lambda url: [])
 
     def post(self, now: str, **env) -> list[str]:
         """Run in post mode; returns the messages it added."""

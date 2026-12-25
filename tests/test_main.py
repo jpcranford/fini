@@ -124,3 +124,39 @@ def test_dry_run_never_posts_and_says_what_posting_would_do(chat, capsys):
     out = capsys.readouterr().out
     assert "It would reply to the recap for Wed 23 Dec." in out and "posting would do nothing" in out
     assert not [p for p in chat.paths if p.startswith("POST")]
+
+
+@pytest.fixture
+def crashing(monkeypatch, chat):
+    """main() against the pretend Discord, with a bug that quotes everything it was given."""
+
+    def boom(*args, **kwargs):
+        raise ValueError(f"unexpected value: {args!r}")
+
+    for name, value in ENV.items():
+        monkeypatch.setenv(name, value)
+    for name in ("MODE", "RECAP_DATE", "SHOW_RECAP_IN_LOG"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("MODE", "post")
+    monkeypatch.setenv("RECAP_DATE", "2026-12-24")
+    chat.now = et(AT)
+    monkeypatch.setattr(app, "Discord", lambda token: chat.client())
+    return lambda step: monkeypatch.setattr(app, step, boom)
+
+
+@pytest.mark.parametrize("step", ["render", "publish", "rank_games", "player_names", "print_counts", "date_posts"])
+def test_a_crash_never_puts_private_details_in_a_public_log(step, crashing, chat, capsys, caplog):
+    crashing(step)
+    assert app.main() == 1
+    printed = capsys.readouterr()
+    said = printed.out + printed.err + caplog.text
+    assert "Unexpected ValueError at __main__.py:" in said
+    for private in ("unexpected value", "Al_ex", "user103", "private chatter", "412", "gamefinity.io", "<@"):
+        assert private not in re.sub(r"Message \d+", "", said)
+
+
+def test_a_crash_is_shown_in_full_on_your_own_computer(crashing, monkeypatch):
+    crashing("render")
+    monkeypatch.setenv("SHOW_RECAP_IN_LOG", "true")
+    with pytest.raises(ValueError, match="unexpected value"):
+        app.main()

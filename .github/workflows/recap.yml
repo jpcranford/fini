@@ -1,0 +1,48 @@
+name: Gamefinity recap
+
+on:
+  schedule:
+    # Not on the hour, when GitHub is busiest. A late start is fine: posts count
+    # up to 6:00 AM Eastern no matter when this runs.
+    - cron: "4 6 * * *"
+      timezone: "America/New_York"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run posts nothing"
+        type: choice
+        options: [dry-run, post]
+        default: dry-run
+      date:
+        description: "Puzzle date, YYYY-MM-DD (blank = latest)"
+        required: false
+
+permissions:
+  contents: read
+
+# Never two at once, so they can't both post.
+concurrency:
+  group: recap
+  cancel-in-progress: false
+
+jobs:
+  recap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - name: Run
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_CHANNEL_ID: ${{ secrets.DISCORD_CHANNEL_ID }}
+          MODE: ${{ inputs.mode || 'post' }}
+          RECAP_DATE: ${{ inputs.date }}
+          # Logs of a public repo can be read by anyone, so they get counts only.
+          SHOW_RECAP_IN_LOG: ${{ github.event.repository.private == true }}
+        run: python -m recap

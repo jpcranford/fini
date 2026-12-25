@@ -11,9 +11,11 @@ import logging
 import os
 import re
 import sys
+import traceback
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import httpx
 
@@ -45,6 +47,11 @@ class Config:
     is_yesterday: bool  # False when an older day was asked for
     post: bool
     show_recap: bool
+
+
+def may_show_details(env: Mapping[str, str]) -> bool:
+    """True only where nobody else can read the log."""
+    return env.get("SHOW_RECAP_IN_LOG", "").strip().lower() == "true"
 
 
 def read_config(env: Mapping[str, str], now: datetime) -> Config:
@@ -79,7 +86,7 @@ def read_config(env: Mapping[str, str], now: datetime) -> Config:
         window=window,
         is_yesterday=window == latest,
         post=mode == "post",
-        show_recap=env.get("SHOW_RECAP_IN_LOG", "").strip().lower() == "true",
+        show_recap=may_show_details(env),
     )
 
 
@@ -183,6 +190,15 @@ def main() -> int:
             run(config, discord, lambda url: share_page_titles(web, url))
     except (ConfigError, DiscordError) as error:
         log.error("%s", error)
+        return 1
+    except Exception as error:  # a bug, or an answer nobody expected
+        if may_show_details(os.environ):
+            raise
+        # The error's own text can quote a name or a message, so say only where it was.
+        steps = traceback.extract_tb(error.__traceback__)
+        where = " > ".join(f"{Path(s.filename).name}:{s.lineno}" for s in steps)
+        log.error("Unexpected %s at %s", type(error).__name__, where)
+        log.error("Run Fini on your own computer with SHOW_RECAP_IN_LOG=true to see the details")
         return 1
     return 0
 

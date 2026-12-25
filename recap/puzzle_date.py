@@ -22,11 +22,13 @@ log = logging.getLogger(__name__)
 
 # "PlayerOne scored 243 on Uncommet #73 (Thu 24 Dec). Can you beat it?"
 # "Score to beat: 4,466 on Dejahue #63 (Tue 15 Dec)."
+# "Score to beat: 1,399 on Older Than You Think #73 (Thu 24 Dec, Standard)."
+# Discord cuts long titles short ("(Thu 24 Dec, Sta..."); the description is whole.
 # Requiring the score before "on" keeps a player called "Sam on Fire" from
 # being read as part of the game name.
 _PREVIEW = re.compile(
     r"\d on (?P<game>[^\n#]+?) #(?P<num>\d[\d,]*) "
-    r"\([A-Z][a-z]+ (?P<day>\d{1,2}) (?P<mon>[A-Z][a-z]{2})[a-z]*\)"
+    r"\([A-Z][a-z]+ (?P<day>\d{1,2}) (?P<mon>[A-Z][a-z]{2})[a-z]*[,)]"
 )
 _MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 

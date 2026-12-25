@@ -22,6 +22,10 @@ class GameRanking:
     entries: tuple[Entry, ...]  # best first; tied players in the order they posted
 
     @property
+    def key(self) -> str:
+        return self.entries[0].post.result.key
+
+    @property
     def link(self) -> str:
         """The winner's link. On a tie, the one posted first."""
         return self.entries[0].post.result.url

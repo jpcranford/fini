@@ -2,7 +2,7 @@
 
 The heading and the game lines are also the bot's only memory: the next run
 reads them back to work out streaks. If their wording changes here, the
-patterns that read them must change too.
+patterns in streaks.py must change too.
 """
 
 import re
@@ -22,6 +22,7 @@ _PLACES = dict(enumerate("🥇 🥈 🥉 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣
 
 INTRO = "Here are yesterday's games:"
 NOT_PLAYED = "No one played this yesterday."
+NOT_PLAYED_THEN = "No one played this."
 
 
 @dataclass(frozen=True)
@@ -85,26 +86,29 @@ def render(
     streaks: Mapping[str, int],
     names: Mapping[int, str],
     unplayed: Iterable[UnplayedGame] = (),
+    is_yesterday: bool = True,
 ) -> list[OutgoingMessage]:
     """The whole recap, as one or more messages. Empty if there is nothing to say.
 
     `streaks` is keyed by game_key(); `names` maps Discord user IDs to nicknames.
+    An older day, posted by hand, leaves out the lines that say "yesterday".
     """
     room = MESSAGE_LIMIT - length(f"{heading(day, 99, 99)}\n{INTRO}\n")
     mentioned: set[int] = set()
 
     blocks: list[_Piece] = []
     for game in games:
-        blocks += _game_blocks(game, streaks[game.entries[0].post.result.key], names, mentioned, room)
+        blocks += _game_blocks(game, streaks[game.key], names, mentioned, room)
     for game in sorted(unplayed, key=lambda g: g.game.casefold()):
-        blocks.append(_Piece(f"### {game.icon}  {escape(game.game)}\n-# {NOT_PLAYED}"))
+        note = NOT_PLAYED if is_yesterday else NOT_PLAYED_THEN
+        blocks.append(_Piece(f"### {game.icon}  {escape(game.game)}\n-# {note}"))
 
     # Discord leaves a gap above each heading, so no blank lines are needed.
     parts = _pack(blocks, "\n", room)
     messages = []
     for i, part in enumerate(parts, start=1):
         top = heading(day, i, len(parts))
-        if i == 1:
+        if i == 1 and is_yesterday:
             top += f"\n{INTRO}"
         messages.append(OutgoingMessage(f"{top}\n{part.text}", part.mention_ids))
     return messages

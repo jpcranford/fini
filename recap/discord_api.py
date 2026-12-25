@@ -1,11 +1,11 @@
-"""The few Discord REST calls the recap needs. Read-only for now.
+"""The few Discord REST calls the recap needs.
 
 Errors never include a URL, an ID or a response body, because they end up in
 the Actions log, which is public if the repo is.
 """
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import httpx
 
@@ -32,6 +32,10 @@ class DiscordError(Exception):
         self.status = status
 
 
+class SendUnclear(Exception):
+    """A send failed in a way that may still have posted the message."""
+
+
 class Discord:
     def __init__(
         self,
@@ -39,7 +43,7 @@ class Discord:
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ):
-        self._sleep = sleep
+        self.sleep = sleep
         self._http = httpx.Client(
             base_url=API,
             transport=transport,
@@ -70,10 +74,7 @@ class Discord:
                     return response.json()
                 if status == 429:
                     waits += 1
-                    wait = _retry_after(response)
-                    if waits > MAX_RATE_LIMIT_WAITS or wait > LONGEST_WAIT:
-                        raise DiscordError("Discord is limiting requests; try again later", 429)
-                    self._sleep(wait)
+                    self._wait_for_limit(response, waits)
                     continue
                 problem = f"Discord answered {status}"
                 if status in _HINTS:
@@ -84,7 +85,46 @@ class Discord:
             failures += 1
             if failures > READ_RETRIES:
                 raise DiscordError(problem, status) from None
-            self._sleep(2 ** (failures - 1))
+            self.sleep(2 ** (failures - 1))
+
+    def send(
+        self, channel_id: int, content: str, mention_ids: Sequence[int] = (), reply_to: int | None = None
+    ) -> None:
+        """Post one message. Only the users in `mention_ids` can be notified by it."""
+        body: dict = {
+            "content": content,
+            "allowed_mentions": {"parse": [], "users": [str(i) for i in mention_ids], "replied_user": False},
+        }
+        if reply_to:
+            # If the older message has been deleted, post normally instead of failing.
+            body["message_reference"] = {"message_id": str(reply_to), "fail_if_not_exists": False}
+
+        waits = 0
+        while True:
+            try:
+                response = self._http.post(f"channels/{channel_id}/messages", json=body)
+            except httpx.TransportError:
+                raise SendUnclear from None
+            status = response.status_code
+            if status == 429:  # definitely not posted, so it is safe to send again
+                waits += 1
+                self._wait_for_limit(response, waits)
+            elif status >= 500:
+                raise SendUnclear
+            elif status >= 400:
+                hint = "; check the bot's Send Messages permission" if status == 403 else ""
+                raise DiscordError(f"Discord refused the recap with {status}{hint}", status)
+            else:
+                return
+
+    def _wait_for_limit(self, response: httpx.Response, waits: int) -> None:
+        wait = _retry_after(response)
+        if waits > MAX_RATE_LIMIT_WAITS or wait > LONGEST_WAIT:
+            raise DiscordError("Discord is limiting requests; try again later", 429)
+        self.sleep(wait)
+
+    def bot_id(self) -> int:
+        return int(self._get("users/@me")["id"])
 
     def server_of(self, channel_id: int) -> int:
         """The server (guild) a channel belongs to."""

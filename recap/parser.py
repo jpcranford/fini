@@ -21,15 +21,22 @@ _ICON = r"(?:[0-9#*]\ufe0f?\u20e3|[^\w\s\x00-\x7f]){1,20}"
 # to the "#" as the name, including the real icon or the link.
 _NAME = r"\w(?:(?!://)[\w \t!\"$-~\u0300-\u036f\u2010-\u2027]){0,79}?"
 
+_HEADING = _ICON + r"\s+\w[^\n#]*#\d"
+
+# The link can be in three places:
+#   A. after the score:             243 https://gamefinity.io/s/...
+#   B. before the icon:             https://gamefinity.io/s/... 🚀 Uncommet #73
+#   C. on its own line, below the score (or, just in case, above the icon)
 _RESULT = re.compile(
-    r"(?:" + _URL % 1 + r"\s+)?"  # link first (layout B)
+    r"(?:" + _URL % 1 + r"(?:(?P<b>[ \t]+)|[ \t]*\n\s*))?"
     r"(?P<icon>" + _ICON + r")\s+(?P<game>" + _NAME + r")[ \t]+#(?P<num>\d[\d,]{0,8})(?!\d)[^\n]*\n"
     # Emoji row(s): any line that is not the score and not another game's heading.
     r"(?P<row>(?:(?![\d,]+(?:\s|$))(?![^\n]*#\d)[^\n]*\n){0,8})"
     r"(?P<score>\d[\d,]{0,14})"
-    # Link last (layout A). When this result already had its link first, a link
-    # followed by another game's heading belongs to that next game instead.
-    r"(?:[ \t]+" + _URL % 2 + r"(?(id1)(?![ \t]+" + _ICON + r"\s+\w[^\n#]*#\d)))?"
+    # A link that another game's heading follows may be that game's layout B link.
+    # It is, if this result already has one or if the link starts a new line.
+    r"(?:[ \t]+" + _URL % 2 + r"(?(id1)(?![ \t]+" + _HEADING + r"))"
+    r"|(?(b)(?!))[ \t]*\n\s*" + _URL % 3 + r"(?![ \t]+" + _HEADING + r"))?"
     r"(?=\s|$)",
     re.I,
 )
@@ -44,7 +51,7 @@ def parse(text: str) -> list[Result]:
     text = text.replace("\r\n", "\n")
     results = []
     for m in _RESULT.finditer(text):
-        share_id = m["id2"] or m["id1"]
+        share_id = m["id2"] or m["id3"] or m["id1"]
         if not share_id:
             continue
         results.append(

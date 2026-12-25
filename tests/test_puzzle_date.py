@@ -17,6 +17,11 @@ def dates(messages, **kwargs):
     return [(p.result.game, p.puzzle_date) for p in date_posts(posts_from(messages), messages, **kwargs)]
 
 
+@pytest.mark.parametrize("title", ["PlayerOne scored 1,399 on Older Than You Think #73 (Thu 24 D...", "PlayerOne sc..."])
+def test_title_cut_off_inside_the_date_is_not_misread(title):
+    assert read_previews([title], D24) == []
+
+
 def no_fetch(url):
     raise AssertionError("the share page should not be needed")
 
@@ -26,6 +31,9 @@ def no_fetch(url):
     [
         ("PlayerOne scored 243 on Uncommet #73 (Thu 24 Dec). Can you beat it?", Known("Uncommet", 73, D24)),
         ("Score to beat: 4,466 on Dejahue #63 (Tue 15 Dec).", Known("Dejahue", 63, date(2026, 12, 15))),
+        ("Score to beat: 1,399 on Older Than You Think #73 (Thu 24 Dec, Standard). The same puzzle for everyone.",
+         Known("Older Than You Think", 73, D24)),
+        ("PlayerOne scored 1,399 on Older Than You Think #73 (Thu 24 Dec, Sta...", Known("Older Than You Think", 73, D24)),
         ("Sam on Fire scored 1,399 on Older Than You Think #73 (Thu 24 Dec). Can you beat it?",
          Known("Older Than You Think", 73, D24)),
     ],

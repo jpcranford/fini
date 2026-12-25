@@ -14,8 +14,13 @@ def brief(text):
     return [(r.game, r.number, r.score, r.url.rsplit("/", 1)[1]) for r in parse(text)]
 
 
+LAYOUT_C = "🛶 Canoedle #69\n🟨🟨🟩\n1,757\nhttps://gamefinity.io/s/examplecccc"
+
+
 UNCOMMET = ("Uncommet", 73, 243, "exampleaaaa")
 ECHOMOST = ("Echomost", 72, 724, "examplebbbb")
+CANOEDLE = ("Canoedle", 69, 1757, "examplecccc")
+ALL_LAYOUTS = [(LAYOUT_A, UNCOMMET), (LAYOUT_B, ECHOMOST), (LAYOUT_C, CANOEDLE)]
 
 
 def test_layout_a():
@@ -29,6 +34,30 @@ def test_layout_b(text):
     (r,) = parse(text)
     assert (r.icon, r.row) == ("🏞️", "⭐⭐🟩🟩🟩⭐⭐⭐")
     assert brief(text) == [ECHOMOST]
+
+
+@pytest.mark.parametrize("text", [LAYOUT_C, LAYOUT_C.replace("1,757\n", "1,757 \n\n")])
+def test_layout_c(text):
+    (r,) = parse(text)
+    assert (r.icon, r.row) == ("🛶", "🟨🟨🟩")
+    assert brief(text) == [CANOEDLE]
+
+
+def test_link_on_its_own_line_first():
+    assert brief("https://gamefinity.io/s/exampleaaaa\n🚀 Uncommet #73\n🟥🟨\n243") == [UNCOMMET]
+
+
+def test_unrelated_link_above_a_result_is_not_used():
+    for text, expected in ALL_LAYOUTS:
+        assert brief("https://gamefinity.io/s/other\n" + text) == [expected]
+
+
+def test_unrelated_link_below_layout_b_is_not_used():
+    assert brief(LAYOUT_B + "\nhttps://gamefinity.io/s/other") == [ECHOMOST]
+
+
+def test_result_without_a_link_does_not_take_the_next_ones():
+    assert brief("🚀 Uncommet #73\n🟥\n243\n" + LAYOUT_B) == [ECHOMOST]
 
 
 def test_windows_line_endings():
@@ -51,30 +80,31 @@ def test_windows_line_endings():
         "https://example.com/page\n",
     ],
 )
-@pytest.mark.parametrize("layout, expected", [(LAYOUT_A, UNCOMMET), (LAYOUT_B, ECHOMOST)])
+@pytest.mark.parametrize("layout, expected", ALL_LAYOUTS)
 def test_text_before(before, layout, expected):
     assert brief(before + layout) == [expected]
-    assert parse(before + layout)[0].icon in ("🚀", "🏞️")
+    assert parse(before + layout)[0].icon in ("🚀", "🏞️", "🛶")
 
 
 @pytest.mark.parametrize("after", ["\nHave you guys tried the color one", " so hard today", "\n\n😂 #1"])
-@pytest.mark.parametrize("layout, expected", [(LAYOUT_A, UNCOMMET), (LAYOUT_B, ECHOMOST)])
+@pytest.mark.parametrize("layout, expected", ALL_LAYOUTS)
 def test_text_after(after, layout, expected):
     assert brief(layout + after) == [expected]
 
 
 @pytest.mark.parametrize("gap", ["\n", "\n\n", "\nand\n", " "])
-@pytest.mark.parametrize(
-    "first, second, expected",
-    [
-        (LAYOUT_A, LAYOUT_B, [UNCOMMET, ECHOMOST]),
-        (LAYOUT_B, LAYOUT_A, [ECHOMOST, UNCOMMET]),
-        (LAYOUT_A, LAYOUT_A.replace("Uncommet", "Loomlarge"), [UNCOMMET, ("Loomlarge", *UNCOMMET[1:])]),
-        (LAYOUT_B, LAYOUT_B.replace("Echomost", "Dejahue"), [ECHOMOST, ("Dejahue", *ECHOMOST[1:])]),
-    ],
-)
-def test_two_results_in_one_message(first, second, expected, gap):
-    assert brief(first + gap + second) == expected
+@pytest.mark.parametrize("second, second_result", ALL_LAYOUTS)
+@pytest.mark.parametrize("first, first_result", ALL_LAYOUTS)
+def test_two_results_in_one_message(first, first_result, second, second_result, gap):
+    second = second.replace(second_result[0], "Dejahue").replace(second_result[3], "second")
+    expected = [first_result, ("Dejahue", *second_result[1:3], "second")]
+    text = first + gap + second
+    if gap == " " and first == LAYOUT_C and second_result != ECHOMOST:
+        # Known limit: "...1,757 / link 🚀 Dejahue #73" on one line could be either
+        # game's link. A result is missed here, but never without a warning.
+        assert has_unused_link(text, parse(text))
+        return
+    assert brief(text) == expected
 
 
 @pytest.mark.parametrize(

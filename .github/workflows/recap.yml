@@ -1,11 +1,18 @@
 name: Gamefinity recap
+# Shows which start time set off a run, such as "schedule 4 6 * * *".
+run-name: Gamefinity recap (${{ github.event.schedule && format('schedule {0}', github.event.schedule) || inputs.mode }})
 
 on:
   schedule:
-    # Not on the hour, when GitHub is busiest. A late start is fine: posts count
-    # up to 6:00 AM Eastern no matter when this runs.
+    # GitHub may start a scheduled run hours late, or skip it, so there are two
+    # retries. The first run to start posts the recap; the others find it already
+    # there and stop. A late start doesn't change which posts count.
     - cron: "4 6 * * *"
       timezone: "America/New_York"
+    # The retries are in UTC on purpose: if only they ever run, the timezone
+    # setting is probably the problem. Both are after 6:00 AM Eastern all year.
+    - cron: "41 11 * * *" # 6:41 AM Eastern in winter, 7:41 AM in summer
+    - cron: "11 14 * * *" # 9:11 AM Eastern in winter, 10:11 AM in summer
   workflow_dispatch:
     inputs:
       mode:

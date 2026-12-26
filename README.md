@@ -55,7 +55,7 @@ If the channel is private, add the bot to it. Then turn on **Developer Mode** in
 1. In the **Actions** tab, choose **Gamefinity recap > Run workflow** and leave the mode on `dry-run`. It posts nothing and logs how many results it found for each game.
 2. Run it again with the mode set to `post`.
 
-After that it runs by itself at about 6:04 AM Eastern. GitHub sometimes starts scheduled runs late, but that doesn't change which posts count.
+After that it runs by itself, starting at about 6:04 AM Eastern. GitHub sometimes starts scheduled runs hours late or skips one, so there are two retries later in the morning. The first one that runs posts the recap, and the rest see it's there and stop. A late start doesn't change which posts count.
 
 ## Running it by hand
 
@@ -83,6 +83,8 @@ SHOW_RECAP_IN_LOG=true .venv/bin/python -m recap
 - **Don't change the wording of the headings** in `recap/render.py` without changing the matching patterns in `recap/streaks.py`. Fini reads its own recaps to know the streaks.
 - **Public repositories go quiet.** GitHub turns off scheduled workflows in a public repository after 60 days without activity. Push any small commit, or turn the workflow back on in the **Actions** tab.
 - **Logs are safe to be public.** In a public repository they hold counts, game names and Discord message IDs, never message text, player names or user IDs. A private repository also logs the full recap on dry runs, so delete old workflow runs before making one public.
+
+- **No recap this morning?** Look in the **Actions** tab. If no run started, GitHub skipped the schedule: run it by hand with the mode set to `post`, and push any small commit, which makes GitHub reload the schedule.
 
 ### Messages in the log
 

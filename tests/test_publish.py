@@ -1,10 +1,11 @@
 """Posting: replies, notifications, and never posting anything twice."""
 
 import logging
+from datetime import timedelta
 
 import pytest
 from fake_discord import BOT, FakeDiscord
-from helpers import ALEX, KIT, SAM
+from helpers import ALEX, KIT, SAM, et
 from test_streaks import busy_day, day, streak
 
 from recap.discord_api import DiscordError
@@ -145,3 +146,22 @@ def test_post_log_has_no_private_details(played, capsys, caplog):
     assert "Posted 1 message(s)." in said
     for private in ("Al_ex", "Sammy", "gamefinity.io", "412", "<@", str(ALEX)):
         assert private not in said
+
+
+def test_hourly_runs_post_each_recap_once_right_after_the_cutoff():
+    d = FakeDiscord()
+    for offset in (0, 1, 4):  # nobody plays on days 2 and 3
+        d.play(day(offset))
+    posted = []
+    start = et("2026-12-24 07:04")
+    for hour in range(6 * 24):
+        now = start + timedelta(hours=hour)
+        for recap in d.post(f"{now:%Y-%m-%d %H:%M}"):
+            posted.append((f"{now:%d %b %H:%M}", recap.split("\n")[0].removeprefix("## Gamefinity Stats for ")))
+    assert posted == [
+        ("25 Dec 06:04", "Thurs Dec 24"),
+        ("26 Dec 06:04", "Fri Dec 25"),
+        ("27 Dec 06:04", "Sat Dec 26"),  # only "No one played this yesterday."
+        ("29 Dec 06:04", "Mon Dec 28"),
+        ("30 Dec 06:04", "Tues Dec 29"),  # only "No one played this yesterday."
+    ]

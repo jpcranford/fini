@@ -1,18 +1,41 @@
 name: Gamefinity recap
-# Shows which start time set off a run, such as "schedule 4 6 * * *".
+# Shows when a run was due: "schedule 4 11 * * *" means 11:04 UTC.
 run-name: Gamefinity recap (${{ github.event.schedule && format('schedule {0}', github.event.schedule) || inputs.mode }})
 
 on:
   schedule:
-    # GitHub may start a scheduled run hours late, or skip it, so there are two
-    # retries. The first run to start posts the recap; the others find it already
-    # there and stop. A late start doesn't change which posts count.
+    # Every hour, because GitHub can start a scheduled run many hours late (5 to 10
+    # when this was measured). With hourly starts, a late one still lands soon after
+    # the 6:00 AM Eastern cutoff. The first run after the cutoff posts the recap; all
+    # the others find it already there and stop. When a run starts never changes
+    # which posts count.
+    #
+    # Each hour (UTC) has its own line so that a run's title shows when it was due.
+    # A single "4 * * * *" would look the same for every run, hiding the delay.
+    - cron: "4 0 * * *"
+    - cron: "4 1 * * *"
+    - cron: "4 2 * * *"
+    - cron: "4 3 * * *"
+    - cron: "4 4 * * *"
+    - cron: "4 5 * * *"
     - cron: "4 6 * * *"
-      timezone: "America/New_York"
-    # The retries are in UTC on purpose: if only they ever run, the timezone
-    # setting is probably the problem. Both are after 6:00 AM Eastern all year.
-    - cron: "41 11 * * *" # 6:41 AM Eastern in winter, 7:41 AM in summer
-    - cron: "11 14 * * *" # 9:11 AM Eastern in winter, 10:11 AM in summer
+    - cron: "4 7 * * *"
+    - cron: "4 8 * * *"
+    - cron: "4 9 * * *"
+    - cron: "4 10 * * *"
+    - cron: "4 11 * * *"
+    - cron: "4 12 * * *"
+    - cron: "4 13 * * *"
+    - cron: "4 14 * * *"
+    - cron: "4 15 * * *"
+    - cron: "4 16 * * *"
+    - cron: "4 17 * * *"
+    - cron: "4 18 * * *"
+    - cron: "4 19 * * *"
+    - cron: "4 20 * * *"
+    - cron: "4 21 * * *"
+    - cron: "4 22 * * *"
+    - cron: "4 23 * * *"
   workflow_dispatch:
     inputs:
       mode:

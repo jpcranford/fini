@@ -15,7 +15,7 @@ Here are yesterday's games:
 No one played this yesterday.
 ```
 
-It runs on GitHub Actions once a day. There is no server to look after and nothing is stored: streaks are read back from Fini's own earlier recaps.
+It runs on GitHub Actions. There is no server to look after and nothing is stored: streaks are read back from Fini's own earlier recaps.
 
 Fini is a fan project. It is not connected with Gamefinity or Discord.
 
@@ -47,7 +47,7 @@ If the channel is private, add the bot to it. Then turn on **Developer Mode** in
 ### 2. Set up GitHub
 
 1. On this repository's page, choose **Use this template > Create a new repository**, and make your copy **private**. That keeps your logs private and avoids GitHub's 60-day pause on schedules in public repositories. A fork works too, but a fork of a public repository can't be made private.
-2. Under **Settings > Secrets and variables > Actions**, add two repository secrets: `DISCORD_BOT_TOKEN` and `DISCORD_CHANNEL_ID`.
+2. Under **Settings > Secrets and variables > Actions**, add two repository secrets: `DISCORD_BOT_TOKEN` and `DISCORD_CHANNEL_ID`. Do this soon after making your copy: Fini starts trying every hour, and each try fails until both are there.
 3. Only if you forked: open the **Actions** tab and turn workflows on. Scheduled workflows in a fork start out disabled, so enable **Gamefinity recap** too.
 
 ### 3. Try it
@@ -55,7 +55,9 @@ If the channel is private, add the bot to it. Then turn on **Developer Mode** in
 1. In the **Actions** tab, choose **Gamefinity recap > Run workflow** and leave the mode on `dry-run`. It posts nothing and logs how many results it found for each game.
 2. Run it again with the mode set to `post`.
 
-After that it runs by itself, starting at about 6:04 AM Eastern. GitHub sometimes starts scheduled runs hours late or skips one, so there are two retries later in the morning. The first one that runs posts the recap, and the rest see it's there and stop. A late start doesn't change which posts count.
+After that it runs by itself. Fini starts every hour, and the first start after 6:00 AM Eastern posts the recap. The others see it's already there and stop.
+
+The hourly starts are there because GitHub can run scheduled workflows many hours late. A late start doesn't change which posts count.
 
 ## Running it by hand
 
@@ -79,12 +81,14 @@ SHOW_RECAP_IN_LOG=true .venv/bin/python -m recap
 
 ## Good to know
 
-- **Deleting a recap is fine.** Fini works streaks out again from the past week of posts. It can recover up to 7 missed days in a row; after that, streaks restart from what the last week shows.
+- **A deleted recap comes back.** If you delete the latest one, Fini posts it again at its next start. To stop that, turn off **Gamefinity recap** in the **Actions** tab.
+- **Deleting older recaps is fine.** Fini works streaks out again from the past week of posts. It can recover up to 7 missed days in a row; after that, streaks restart from what the last week shows.
 - **Don't change the wording of the headings** in `recap/render.py` without changing the matching patterns in `recap/streaks.py`. Fini reads its own recaps to know the streaks.
 - **Public repositories go quiet.** GitHub turns off scheduled workflows in a public repository after 60 days without activity. Push any small commit, or turn the workflow back on in the **Actions** tab.
 - **Logs are safe to be public.** In a public repository they hold counts, game names and Discord message IDs, never message text, player names or user IDs. A private repository also logs the full recap on dry runs, so delete old workflow runs before making one public.
 
-- **No recap this morning?** Look in the **Actions** tab. If no run started, GitHub skipped the schedule: run it by hand with the mode set to `post`, and push any small commit, which makes GitHub reload the schedule.
+- **No recap this morning?** Look in the **Actions** tab. If no run has started, run it by hand with the mode set to `post`, and push any small commit, which makes GitHub reload the schedule.
+- **Private copies use some of your free minutes.** GitHub counts each run as at least a minute, so hourly starts use about 750 of the 2,000 minutes a month that free accounts get for private repositories. Public repositories aren't charged.
 
 ### Messages in the log
 
